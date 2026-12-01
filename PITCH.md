@@ -16,7 +16,8 @@
 4. Point at **Judge profile**: "Every judge has a track record. Here's how fast each one disposes cases and how often complainants win."
 5. Point at **Comparable cases**: "These are real CNR numbers. You can look up every one on eCourts."
 6. Land on **Claim valuation**: "This ₹8 lakh claim is worth **₹X today**. NyayaQuant will **buy it for ₹Y**, right now."
-7. (Click the *498A · accused* preset) "Same engine from the defence side: expected liability and what it costs to insure."
+7. **Look up by CNR:** click *try a real one → pending case*. "This case has been stuck for 9 years. 48% of similar cases were already over by now. Chance it ends next year: 8%. That's the slow tail, and that's where claims are cheapest to buy."
+8. (Click the *498A · accused* preset) "Same engine from the defence side: expected liability and what it costs to insure."
 
 ## 2:05 – Business (35s)
 - **Phase 1, SaaS:** law firms, NBFCs and corporate legal teams pay to price cases and plan strategy.

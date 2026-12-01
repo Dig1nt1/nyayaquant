@@ -46,10 +46,13 @@ async function init() {
   $("parseBtn").onclick = parseAndRun;
   $("runBtn").onclick = run;
   document.querySelectorAll(".chip").forEach((b) => (b.onclick = () => { $("desc").value = b.dataset.q; parseAndRun(); }));
-  parseAndRun();
+  const urlCnr = new URLSearchParams(location.search).get("cnr");
+  if (urlCnr) lookupCnr(urlCnr); else parseAndRun();
 }
 
 async function parseAndRun() {
+  $("caseFile").hidden = true;
+  history.replaceState(null, "", location.pathname);
   $("engine").textContent = "parsing…";
   try {
     const { parsed, engine } = await api("/api/parse", { text: $("desc").value });
@@ -147,5 +150,97 @@ async function memo(r, body) {
     $("memo").textContent = "Memo failed: " + e.message;
   }
 }
+
+// ------------------------------------------------------------------ CNR lookup
+const titleCase = (s) => String(s ?? "").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+const fmtDate = (d) => d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—";
+
+function setOption(sel, value) {
+  const opt = [...sel.options].find((o) => o.value === value);
+  if (opt) sel.value = value;
+  return !!opt;
+}
+
+async function lookupCnr(raw) {
+  const cnr = (raw ?? $("cnr").value).trim();
+  if (!cnr) { $("cnrMsg").textContent = "Enter a 16-character CNR."; return; }
+  $("cnr").value = cnr.toUpperCase();
+  $("cnrMsg").textContent = "looking up…";
+  let r;
+  try { r = await api("/api/cnr/" + encodeURIComponent(cnr)); }
+  catch (e) { $("cnrMsg").textContent = "lookup failed: " + e.message; return; }
+
+  if (!r.found) {
+    $("caseFile").hidden = true;
+    $("cnrMsg").textContent = r.error;
+    const d = r.decoded;
+    if (d && d.state && setOption($("state"), d.state)) {
+      refreshDistricts();
+      if (setOption($("district"), d.district)) { refreshCourts(); if (d.court) setOption($("court"), d.court); }
+      $("cnrMsg").textContent = `${r.error}  Decoded: ${d.court ? d.court + ", " : ""}${d.district}, ${d.state} · filed ${d.filing_year}.`;
+      run();
+    }
+    return;
+  }
+
+  const q = r.query, f = r.file;
+  $("cnrMsg").textContent = `found ✓ ${f.case_group}`;
+  $("engine").textContent = "";
+  setOption($("case_group"), q.case_group);
+  setOption($("state"), q.state); refreshDistricts();
+  setOption($("district"), q.district); refreshCourts();
+  setOption($("court"), q.court);
+  $("side").value = "complainant";
+  history.replaceState(null, "", "?cnr=" + f.cnr);
+  renderCaseFile(r);
+  await run();
+  $("caseFile").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function renderCaseFile(r) {
+  const f = r.file, t = r.timeline, j = r.judge;
+  const pending = f.status === "PENDING";
+  $("cfSub").textContent = `${f.cnr} · eCourts snapshot ${fmtDate(f.snapshot)}`;
+  const item = (k, v) => `<div><div class="k-label">${k}</div><div class="v">${v}</div></div>`;
+  $("cfGrid").innerHTML = [
+    item("STATUS", `<span class="badge ${pending ? "pending" : "decided"}">${f.status}</span>`),
+    item("CASE TYPE", esc(f.case_group) + (f.case_type ? ` <span class="muted">(${esc(f.case_type)})</span>` : "")),
+    item("COURT", esc(titleCase(f.court))),
+    item("DISTRICT / STATE", `${esc(f.district)}, ${esc(f.state)}`),
+    item("FILED", fmtDate(f.filed)),
+    item(pending ? "AGE AT SNAPSHOT" : "DECIDED", pending ? yrs(t.elapsed_years) : fmtDate(f.decided)),
+    item("JUDGE", f.judge ? `${esc(f.judge)} <span class="muted">${esc(titleCase(f.judge_position || ""))}</span>` : "<span class='muted'>not linked</span>"),
+    item(pending ? "RESULT" : "RESULT", pending ? "<span class='muted'>awaiting</span>"
+      : `<span class="${f.outcome === "win" ? "good" : f.outcome === "lose" ? "bad" : ""}">${esc((f.outcome === "other" ? "closed" : f.outcome || "").toUpperCase())}</span> <span class="muted">${esc(f.disposition || "")}</span>`),
+  ].join("");
+
+  const lines = [];
+  if (pending) {
+    if (t.already_resolved_share != null)
+      lines.push(`Pending for <b>${yrs(t.elapsed_years)}</b>. By this age <b>${pct(t.already_resolved_share)}</b> of similar cases in ${esc(r.cohort.label)} were already over${t.already_resolved_share > 0.6 ? " — this one is in the <b>slow tail</b>" : ""}.`);
+    if (t.p_next_1 != null)
+      lines.push(`Chance it ends in the <b>next year: ${pct(t.p_next_1)}</b>${t.p_next_3 != null ? ` · next 3 years: <b>${pct(t.p_next_3)}</b>` : ""}.`);
+    lines.push(t.median_remaining_years != null
+      ? `Expected time still to go (median): <b>${yrs(t.median_remaining_years)}</b>.`
+      : `Most cases this old are <b>still pending</b> at the end of our ${t.horizon_years.toFixed(0)}-year window — expect a long wait.`);
+  } else {
+    lines.push(`Took <b>${yrs(t.took_years)}</b> from filing to decision${t.faster_than_share != null ? ` — faster than <b>${pct(t.faster_than_share)}</b> of similar cases` : ""}.`);
+  }
+  if (j) {
+    const vs = j.vs_avg == null ? "" : ` (<span class="${j.vs_avg >= 0 ? "good" : "bad"}">${j.vs_avg >= 0 ? "+" : ""}${(j.vs_avg * 100).toFixed(0)} pts</span> vs local average)`;
+    lines.push(`Judge <b>${esc(j.judge)}</b> has handled <b>${j.cases.toLocaleString("en-IN")}</b> cases of this type · median <b>${yrs(j.median_years)}</b>` +
+      (j.win_rate != null ? ` · complainant wins <b>${pct(j.win_rate)}</b>${vs}` : "") + ".");
+  }
+  $("cfInsight").innerHTML = lines.map((l) => `<div>${l}</div>`).join("");
+  $("caseFile").hidden = false;
+}
+
+$("cnrBtn").onclick = () => lookupCnr();
+$("cnr").addEventListener("keydown", (e) => { if (e.key === "Enter") lookupCnr(); });
+$("cfClose").onclick = () => { $("caseFile").hidden = true; history.replaceState(null, "", location.pathname); };
+document.querySelectorAll(".cnr-try .link").forEach((b) => (b.onclick = async () => {
+  const { cnr } = await api("/api/cnr-sample?status=" + b.dataset.status);
+  lookupCnr(cnr);
+}));
 
 init();

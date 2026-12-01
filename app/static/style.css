@@ -66,3 +66,22 @@ footer { padding: 10px 18px 20px; color: var(--muted); font-size: 11px; font-fam
   .kpis { grid-template-columns: repeat(2, 1fr); }
 }
 .card { overflow-x: auto; }
+/* CNR lookup */
+.cnr-row { display: flex; gap: 6px; }
+.cnr-row input { flex: 1; text-transform: uppercase; letter-spacing: 1px; }
+.cnr-row .btn { width: auto; margin-top: 0; padding: 8px 14px; }
+.cnr-try { margin-top: 6px; }
+.link { background: none; border: 0; padding: 0; color: var(--blue); font: inherit; cursor: pointer; text-decoration: underline dotted; }
+.or { text-align: center; color: var(--muted); font: 11px var(--mono); margin: 14px 0 10px; }
+.casefile { border-color: #123a5c; background: linear-gradient(180deg, #0b1724, var(--card)); }
+.casefile h3 { display: flex; align-items: baseline; gap: 6px; }
+.casefile .close { margin-left: auto; color: var(--muted); text-decoration: none; font-size: 14px; }
+.cf-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 16px; }
+.cf-grid .v { font: 600 14px var(--mono); margin-top: 2px; overflow-wrap: anywhere; }
+.badge { display: inline-block; padding: 1px 8px; font: 700 12px var(--mono); border: 1px solid; }
+.badge.pending { color: var(--amber); border-color: var(--amber); }
+.badge.decided { color: var(--green); border-color: var(--green); }
+.cf-insight { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; display: grid; gap: 6px; }
+.cf-insight b { color: var(--amber); font-family: var(--mono); }
+@media (max-width: 980px) { .cf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.casefile { scroll-margin-top: 64px; }

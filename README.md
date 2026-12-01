@@ -11,6 +11,7 @@
 | 👨‍⚖️ **Judge & court profile** | Per-judge volume, median disposal time, win-rate vs cohort average (anonymised DDL judge IDs) |
 | 📚 **Comparable cases** | Real decided cases with eCourts **CNR numbers** you can look up |
 | 💰 **Claim valuation** | `fair = claim × (P(win)×recovery + P(settle)×settle-recovery) ÷ (1+r)^T − costs`; bid = fair − funder margin |
+| 🔎 **Look up by CNR** | Type any 16-character eCourts CNR → case file (court, judge, status, result). Pending cases get *conditional* time-to-go ("given it has already lasted 3 years…"); decided cases show how fast they were vs peers. Unknown CNRs are decoded to their district/court from the number. Shareable as `/?cnr=…` |
 | 🧠 **Plain-English intake + underwriting memo** | Claude (`claude-opus-5-5`) with structured outputs; rule-based fallback when no API key |
 
 Cohorts widen automatically **court → district → state → India** until there are ≥250 comparable cases.
@@ -44,7 +45,7 @@ Rebuilding the data from scratch (optional, ~30 min): `python scripts/fetch_ddl.
 ## Layout
 
 ```
-app/main.py        FastAPI: /api/meta, /api/parse, /api/predict, /api/memo
+app/main.py        FastAPI: /api/meta, /api/parse, /api/predict, /api/memo, /api/cnr/{cnr}, /api/cnr-sample
 app/engine.py      cohorts, Kaplan–Meier, odds, judges, comparables, valuation
 app/llm.py         Claude structured-output intake + underwriting memo (with rule fallback)
 app/static/        terminal-style dashboard (vanilla JS + Chart.js, works offline)

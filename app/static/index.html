@@ -15,6 +15,18 @@
 
 <main class="layout">
   <section class="panel input-panel">
+    <h2>&gt; LOOK UP BY CNR</h2>
+    <div class="cnr-row">
+      <input id="cnr" maxlength="20" placeholder="e.g. MHPU040097872011" autocomplete="off" spellcheck="false">
+      <button id="cnrBtn" class="btn primary">GO</button>
+    </div>
+    <div class="cnr-try muted">Try a real one:
+      <button class="link" data-status="pending">pending case</button> ·
+      <button class="link" data-status="decided">decided case</button>
+    </div>
+    <div class="engine" id="cnrMsg"></div>
+
+    <div class="or">— or —</div>
     <h2>&gt; DESCRIBE THE CASE</h2>
     <textarea id="desc" rows="5" placeholder="e.g. My client's cheque of ₹8 lakh bounced. We filed a Section 138 complaint in Pune, Maharashtra in 2018.">My client's cheque of ₹8 lakh bounced. We filed a Section 138 complaint in Pune, Maharashtra in 2018.</textarea>
     <button id="parseBtn" class="btn primary">⚡ PRICE THIS CASE</button>
@@ -43,6 +55,12 @@
   </section>
 
   <section class="grid" id="results">
+    <div class="card span2 casefile" id="caseFile" hidden>
+      <h3>CASE FILE <span class="sub" id="cfSub"></span><button class="link close" id="cfClose" title="Close">✕</button></h3>
+      <div class="cf-grid" id="cfGrid"></div>
+      <div class="cf-insight" id="cfInsight"></div>
+    </div>
+
     <div class="card span2 hero" id="valuationCard">
       <h3>CLAIM VALUATION</h3>
       <div class="kpis">

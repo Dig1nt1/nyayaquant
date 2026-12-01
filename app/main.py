@@ -68,6 +68,17 @@ def predict(body: PredictIn):
     return ENGINE.predict(body.model_dump())
 
 
+@app.get("/api/cnr/{cnr}")
+def cnr_lookup(cnr: str):
+    return ENGINE.lookup_cnr(cnr)
+
+
+@app.get("/api/cnr-sample")
+def cnr_sample(status: Optional[Literal["pending", "decided"]] = None):
+    pending = None if status is None else status == "pending"
+    return {"cnr": ENGINE.sample_cnr(pending)}
+
+
 @app.post("/api/memo")
 def memo(facts: dict):
     return {"memo": llm.underwriting_memo(facts)}

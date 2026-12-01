@@ -8,6 +8,7 @@ Reads artifacts produced by scripts/build_dataset.py + scripts/train.py:
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -38,6 +39,10 @@ class Engine:
     cases: pd.DataFrame
     meta: dict
     model: object | None
+    cnr_pos: pd.Series | None = None
+    cutoff: pd.Timestamp | None = None
+    prefix4: pd.DataFrame | None = None
+    prefix6: pd.Series | None = None
 
     # ------------------------------------------------------------------ loading
     @classmethod
@@ -53,7 +58,23 @@ class Engine:
                 print(f"[engine] LightGBM model not loaded ({type(e).__name__}: {e}); using cohort odds")
         for c in CATEGORICAL:  # keep every value for filtering; model levels are applied per query
             cases[c] = cases[c].astype("category")
-        return cls(cases, meta, model)
+        eng = cls(cases, meta, model)
+        eng._build_cnr_index()
+        eng.sample_cnr()  # warm the demo sampling pools
+        return eng
+
+    def _build_cnr_index(self) -> None:
+        c = self.cases
+        cnr = c.cnr.astype(str)
+        self.cnr_pos = pd.Series(np.arange(len(c)), index=cnr)
+        self.cnr_pos = self.cnr_pos[~self.cnr_pos.index.duplicated()]
+        # snapshot date = the date pending cases were censored at in build_dataset.py
+        pend = ~c.disposed
+        self.cutoff = (c.filing[pend] + pd.to_timedelta(c.days[pend], unit="D")).max()
+        p4 = pd.DataFrame({"p": cnr.str[:4], "state": c.state.astype(str), "district": c.district.astype(str)})
+        self.prefix4 = p4.groupby("p")[["state", "district"]].agg(lambda s: s.mode().iat[0])
+        p6 = pd.DataFrame({"p": cnr.str[:6], "court": c.court.astype(str)})
+        self.prefix6 = p6.groupby("p")["court"].agg(lambda s: s.mode().iat[0])
 
     # ------------------------------------------------------------------ cohorts
     def cohort(self, q: dict) -> tuple[pd.DataFrame, str, str]:
@@ -240,6 +261,115 @@ class Engine:
             "formula": f"Fair = claim × (P(win) {odds['win']:.0%} × {rw:.0%} recovery + P(settle) {odds['settle']:.0%} × {rs:.0%}) "
                        f"÷ (1+{r:.0%})^{t:.1f}y − {LEGAL_COST_SHARE:.0%} costs.  Bid = fair − {BID_MARGIN:.0%} margin.",
         }
+
+    # ------------------------------------------------------------------ CNR lookup
+    @staticmethod
+    def _km_curve(df: pd.DataFrame):
+        t = np.sort(df["days"].to_numpy() / 365.25)
+        e = df["disposed"].to_numpy().astype(bool)[np.argsort(df["days"].to_numpy(), kind="stable")]
+        uniq = np.unique(t[e])
+        at_risk = len(t) - np.searchsorted(t, uniq, side="left")
+        te = t[e]
+        events = np.searchsorted(te, uniq, side="right") - np.searchsorted(te, uniq, side="left")
+        surv = np.cumprod(1 - events / at_risk)
+        horizon = float(t.max()) if len(t) else 0.0
+
+        def S(x: float) -> float | None:
+            if x > horizon:
+                return None
+            i = np.searchsorted(uniq, x, side="right") - 1
+            return float(surv[i]) if i >= 0 else 1.0
+        return S, uniq, surv, horizon
+
+    def remaining(self, cohort: pd.DataFrame, elapsed: float) -> dict:
+        """For a case still pending after `elapsed` years: how much longer, given it has lasted this long."""
+        S, uniq, surv, horizon = self._km_curve(cohort)
+        st = S(elapsed)
+        out = {"elapsed_years": elapsed, "already_resolved_share": None, "p_next_1": None, "p_next_3": None,
+               "median_remaining_years": None, "horizon_years": horizon}
+        if st is None or st <= 0:
+            return out
+        out["already_resolved_share"] = 1 - st  # share of similar cases that were already over by this age
+        for k, yrs in (("p_next_1", 1.0), ("p_next_3", 3.0)):
+            s2 = S(elapsed + yrs)
+            out[k] = None if s2 is None else 1 - s2 / st
+        later = np.where((uniq > elapsed) & (surv <= st / 2))[0]
+        out["median_remaining_years"] = float(uniq[later[0]] - elapsed) if len(later) else None
+        return out
+
+    def judge_card(self, judge: str | None, case_group: str, cohort: pd.DataFrame) -> dict | None:
+        if not judge:
+            return None
+        g = self.cases[(self.cases.judge == judge) & (self.cases.case_group == case_group)]
+        if len(g) < 10:
+            return None
+        dec = g[g.outcome.isin(CLASSES)]
+        cdec = cohort[cohort.outcome.isin(CLASSES)]
+        wr = float((dec.outcome == "win").mean()) if len(dec) else None
+        base = float((cdec.outcome == "win").mean()) if len(cdec) else None
+        return {
+            "judge": judge, "cases": int(len(g)), "decided": int(len(dec)),
+            "median_years": float(g[g.disposed].days.median() / 365.25) if g.disposed.any() else None,
+            "win_rate": wr, "vs_avg": (wr - base) if wr is not None and base is not None else None,
+        }
+
+    def lookup_cnr(self, raw: str) -> dict:
+        cnr = re.sub(r"[^A-Z0-9]", "", (raw or "").upper())
+        if len(cnr) != 16 or not cnr[:4].isalpha() or not cnr[4:].isdigit():
+            return {"found": False, "cnr": cnr, "error":
+                    "A CNR is 16 characters: 4 letters (state + district) then 12 digits, e.g. MHPU040097872011."}
+        pos = self.cnr_pos.get(cnr)
+        if pos is None:
+            dec = {"filing_year": int(cnr[-4:])}
+            if cnr[:4] in self.prefix4.index:
+                dec |= self.prefix4.loc[cnr[:4]].to_dict()
+                if cnr[:6] in self.prefix6.index:
+                    dec["court"] = str(self.prefix6.loc[cnr[:6]])
+            return {"found": False, "cnr": cnr, "decoded": dec, "error":
+                    "This CNR isn't in our 4.28M-case sample (it may be a different case type, a High Court case, "
+                    "or filed after 2018). We decoded its court from the number. Pick the case type to price it."}
+
+        r = self.cases.iloc[int(pos)]
+        q = {"case_group": str(r.case_group), "state": str(r.state), "district": str(r.district),
+             "court": str(r.court), "side": "complainant"}
+        cohort, level, label = self.cohort(q)
+        decided = bool(r.disposed)
+        file = {
+            "cnr": cnr, "case_group": q["case_group"], "case_type": str(r.get("case_type", "") or ""),
+            "state": q["state"], "district": q["district"], "court": q["court"],
+            "judge": None if pd.isna(r.judge) else str(r.judge),
+            "judge_position": None if pd.isna(r.judge_position) else str(r.judge_position),
+            "filed": str(r.filing.date()), "status": "DECIDED" if decided else "PENDING",
+            "decided": str(r.decision.date()) if decided else None,
+            "disposition": (r.disposition or None) if decided else None, "outcome": r.outcome if decided else None,
+            "snapshot": str(self.cutoff.date()),
+        }
+        S, *_ = self._km_curve(cohort)
+        if decided:
+            yrs = float(r.days) / 365.25
+            s = S(yrs)
+            timeline = {"took_years": yrs, "faster_than_share": None if s is None else s}
+        else:
+            elapsed = float((self.cutoff - r.filing).days) / 365.25
+            timeline = self.remaining(cohort, elapsed)
+        return {"found": True, "cnr": cnr, "file": file, "query": q, "cohort": {"level": level, "label": label},
+                "timeline": timeline, "judge": self.judge_card(file["judge"], q["case_group"], cohort)}
+
+    def sample_cnr(self, pending: bool | None = None) -> str:
+        """Random real CNR for demos: judge-linked, in a court the UI can select. Pools are cached."""
+        if not hasattr(self, "_pools"):
+            c = self.cases
+            courts = {x for v in self.meta["courts"].values() for x in v}
+            ok = c.judge.notna() & c.court.astype(str).isin(courts)
+            self._pools = {
+                None: c.loc[ok, "cnr"].to_numpy(),
+                True: c.loc[ok & ~c.disposed, "cnr"].to_numpy(),
+                False: c.loc[ok & c.disposed & c.outcome.isin(CLASSES), "cnr"].to_numpy(),
+            }
+        pool = self._pools[pending]
+        if not len(pool):
+            pool = self.cases.cnr.to_numpy()
+        return str(pool[np.random.randint(len(pool))])
 
     # ------------------------------------------------------------------ public
     def predict(self, q: dict) -> dict:
