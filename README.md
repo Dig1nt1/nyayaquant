@@ -25,15 +25,21 @@ The build samples up to 30k cases per (case type × filing year) across 18 case 
 ## Run it
 
 ```bash
-pip install -r requirements.txt
-python scripts/fetch_ddl.py           # downloads the DDL data into data/raw (≈5 GB zip)
-python scripts/build_dataset.py       # → artifacts/cases.parquet
-python scripts/train.py               # → artifacts/win_model.txt, artifacts/meta.json
-export ANTHROPIC_API_KEY=...          # optional: Claude intake + memos
-uvicorn app.main:app --port 8000      # open http://localhost:8000
+git clone https://github.com/Dig1nt1/nyayaquant.git
+cd nyayaquant
+python -m pip install -r requirements.txt
+python run.py            # Windows: double-click run.bat   ·   Mac/Linux: ./run.sh also works
 ```
 
-`artifacts/` is committed, so after cloning you can skip straight to the last two lines.
+It loads the data (10–30 s), finds a free port, prints `✅ NyayaQuant is ready: http://localhost:8000` and opens your browser.
+Optional: `export ANTHROPIC_API_KEY=...` (Windows: `set ANTHROPIC_API_KEY=...`) first for Claude intake + memos.
+
+**Troubleshooting**
+- Open `http://localhost:8000` (or the port it prints), **not** `0.0.0.0`.
+- `pip` / `uvicorn` not found → use `python -m pip …` and `python run.py`.
+- macOS LightGBM error → `brew install libomp` (the app still runs without it, using cohort statistics).
+
+Rebuilding the data from scratch (optional, ~30 min): `python scripts/fetch_ddl.py && python scripts/build_dataset.py && python scripts/train.py`
 
 ## Layout
 
