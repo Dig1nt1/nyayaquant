@@ -46,8 +46,11 @@ class Engine:
         meta = json.loads((ART / "meta.json").read_text())
         model = None
         if (ART / "win_model.txt").exists():
-            import lightgbm as lgb
-            model = lgb.Booster(model_file=str(ART / "win_model.txt"))
+            try:
+                import lightgbm as lgb
+                model = lgb.Booster(model_file=str(ART / "win_model.txt"))
+            except Exception as e:  # e.g. macOS without libomp: fall back to cohort statistics
+                print(f"[engine] LightGBM model not loaded ({type(e).__name__}: {e}); using cohort odds")
         for c in CATEGORICAL:  # keep every value for filtering; model levels are applied per query
             cases[c] = cases[c].astype("category")
         return cls(cases, meta, model)
