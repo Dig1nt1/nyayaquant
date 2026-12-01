@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NyayaQuant</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/vendor/chart.umd.min.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">⚖</span> NYAYA<b>QUANT</b> <span class="tag">LITIGATION TERMINAL</span></div>
+  <div class="ticker" id="ticker">loading market…</div>
+</header>
+
+<main class="layout">
+  <section class="panel input-panel">
+    <h2>&gt; DESCRIBE THE CASE</h2>
+    <textarea id="desc" rows="5" placeholder="e.g. My client's cheque of ₹8 lakh bounced. We filed a Section 138 complaint in Pune, Maharashtra in 2018.">My client's cheque of ₹8 lakh bounced. We filed a Section 138 complaint in Pune, Maharashtra in 2018.</textarea>
+    <button id="parseBtn" class="btn primary">⚡ PRICE THIS CASE</button>
+    <div class="engine" id="engine"></div>
+
+    <details id="adv" open>
+      <summary>Structured inputs</summary>
+      <label>Case type <select id="case_group"></select></label>
+      <label>State <select id="state"></select></label>
+      <label>District <select id="district"><option value="">— any —</option></select></label>
+      <label>Court <select id="court"><option value="">— any —</option></select></label>
+      <label>Your side
+        <select id="side"><option value="complainant">Complainant / petitioner</option><option value="accused">Accused / respondent</option></select>
+      </label>
+      <label>Claim amount (₹) <input id="claim" type="number" value="800000" step="10000"></label>
+      <label>Annual discount rate <input id="rate" type="number" value="0.18" step="0.01"></label>
+      <button id="runBtn" class="btn">RECALCULATE</button>
+    </details>
+
+    <div class="examples">
+      <div class="muted">Demo presets</div>
+      <button class="chip" data-q="Cheque of ₹8 lakh bounced, Section 138 NI Act complaint filed in Pune, Maharashtra in 2018. I am the complainant.">Cheque bounce · ₹8L</button>
+      <button class="chip" data-q="I'm accused of dowry harassment under Section 498A in Hyderabad, Telangana. What are my odds and how long will this drag on?">498A · accused</button>
+      <button class="chip" data-q="Investor cheated of ₹2 crore, FIR under IPC 420 in Ranchi, Jharkhand. We are the complainant.">Fraud · ₹2Cr</button>
+    </div>
+  </section>
+
+  <section class="grid" id="results">
+    <div class="card span2 hero" id="valuationCard">
+      <h3>CLAIM VALUATION</h3>
+      <div class="kpis">
+        <div><div class="k-label">CLAIM</div><div class="k-val" id="kClaim">—</div></div>
+        <div><div class="k-label">FAIR VALUE TODAY</div><div class="k-val accent" id="kFair">—</div></div>
+        <div><div class="k-label">NYAYAQUANT BID</div><div class="k-val good" id="kBid">—</div></div>
+        <div><div class="k-label">IMPLIED DISCOUNT</div><div class="k-val" id="kDisc">—</div></div>
+      </div>
+      <div class="formula" id="formula"></div>
+    </div>
+
+    <div class="card">
+      <h3>OUTCOME ODDS <span class="sub" id="oddsSub"></span></h3>
+      <div class="bigpct" id="winPct">—</div>
+      <div class="stack" id="stack"></div>
+      <ul class="legend" id="oddsLegend"></ul>
+      <div class="drivers" id="drivers"></div>
+    </div>
+
+    <div class="card">
+      <h3>TIME TO RESOLUTION <span class="sub" id="durSub"></span></h3>
+      <div class="row3">
+        <div><div class="k-label">MEDIAN</div><div class="k-val" id="dMed">—</div></div>
+        <div><div class="k-label">≤ 1 YR</div><div class="k-val" id="d1">—</div></div>
+        <div><div class="k-label">≤ 3 YRS</div><div class="k-val" id="d3">—</div></div>
+      </div>
+      <canvas id="kmChart" height="170"></canvas>
+    </div>
+
+    <div class="card">
+      <h3>COURT &amp; JUDGE PROFILE <span class="sub" id="judgeSub"></span></h3>
+      <table class="tbl" id="judgeTbl"></table>
+    </div>
+
+    <div class="card">
+      <h3>AI UNDERWRITING MEMO</h3>
+      <div id="memo" class="memo muted">Set ANTHROPIC_API_KEY to enable Claude-written memos.</div>
+    </div>
+
+    <div class="card span2">
+      <h3>COMPARABLE CASES <span class="sub" id="simSub"></span></h3>
+      <table class="tbl" id="simTbl"></table>
+    </div>
+  </section>
+</main>
+<footer>Data: Development Data Lab eCourts dataset (CC BY-NC-SA 4.0). Statistical estimates, not legal advice.</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>
